@@ -1,5 +1,7 @@
 # Calculadora 3D · Mesa escolar
 
+**Demonstração online:** https://r00mul00.github.io/calculadora-3d/
+
 Uma calculadora científica-básica modelada em 3D no Blender e renderizada na web com Three.js, posicionada sobre uma foto real de uma mesa escolar. As teclas respondem a clique, toque e teclado; o caderno aberto ao lado recebe exercícios e as respostas digitadas, e um lápis e uma borracha 3D podem ser arrastados pela mesa.
 
 ![Calculadora 3D sobre a mesa escolar](docs/images/desktop.png)
@@ -88,14 +90,13 @@ server.js           servidor estático local
 
 ## Como executar
 
-Pré-requisitos: Node.js 18 ou superior (testado com Node 26).
+A versão online não precisa de instalação. Para rodar localmente, use Node.js 18 ou superior (testado com Node 26):
 
 ```bash
-npm install
 npm start
 ```
 
-Abra `http://localhost:8080` no navegador.
+Abra `http://localhost:8080` no navegador. O Three.js é carregado de um CDN (jsDelivr), então é preciso de conexão com a internet.
 
 ## Testes
 
