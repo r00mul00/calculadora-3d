@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="description" content="Calculadora virtual 3D interativa, posicionada sobre uma mesa escolar.">
+  <title>Calculadora 3D · Mesa escolar</title>
+  <link rel="stylesheet" href="src/styles.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./node_modules/three/build/three.module.js",
+        "three/addons/": "./node_modules/three/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <main id="stage" aria-label="Calculadora 3D sobre uma mesa escolar">
+    <img id="background" src="assets/background.png" alt="" draggable="false">
+    <canvas id="scene" aria-label="Calculadora 3D interativa. Clique nas teclas ou use o teclado."></canvas>
+    <div id="loading" role="status">Carregando calculadora…</div>
+  </main>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+﻿{
+    "name":  "calculadora3d",
+    "version":  "1.0.0",
+    "description":  "Calculadora virtual 3D interativa sobre uma mesa escolar (Three.js + Blender)",
+    "main":  null,
+    "directories":  {
+                        "test":  "tests"
+                    },
+    "scripts":  {
+                    "start":  "node server.js",
+                    "test":  "node --test tests/",
+                    "build:model":  "blender -b --factory-startup --python blender/generate_calculator.py -- models/calculator.glb"
+                },
+    "keywords":  [
+
+                 ],
+    "author":  "",
+    "license":  "UNLICENSED",
+    "dependencies":  {
+                         "three":  "^0.187.0"
+                     },
+    "type":  "module",
+    "private":  true
+}

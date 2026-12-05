@@ -1,0 +1,8 @@
+bin/
+obj/
+node_modules/
+/packages/
+riderModule.iml
+/_ReSharper.Caches/
+# IDE local (JetBrains)
+.idea/
