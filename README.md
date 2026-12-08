@@ -4,7 +4,7 @@
 
 Uma calculadora científica-básica modelada em 3D no Blender e renderizada na web com Three.js, posicionada sobre uma foto real de uma mesa escolar. As teclas respondem a clique, toque e teclado. O caderno aberto ao lado traz exercícios, e cada resposta é corrigida na hora com um ✓ verde ou um ✕ vermelho. Todo cálculo vai para um histórico salvo no navegador, e a cena se reorganiza para funcionar de monitores grandes a celulares. Um lápis e uma borracha 3D podem ser arrastados pela mesa.
 
-![Calculadora 3D sobre a mesa escolar, com exercícios corrigidos com ✓ e ✕, placar e histórico](docs/images/desktop.png)
+![Calculadora 3D sobre a mesa escolar, com exercícios corrigidos com ✓ e ✕, placar e histórico](docs/images/desktop-v2.png)
 
 ## Conceito
 
