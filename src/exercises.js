@@ -1,43 +1,79 @@
+import { roundResult } from "./calculator.js";
+
 export const PAGE_HEADINGS = {
   left: "Exercícios",
 };
 
 export const EXERCISE_COUNT = 11;
 
-const randInt = (min, max) => min + Math.floor(Math.random() * (max - min + 1));
-const pick = (list) => list[randInt(0, list.length - 1)];
-
 const formatHundredths = (hundredths) => (hundredths / 100).toFixed(2).replace(".", ",");
 
 const GENERATORS = {
-  add: () => `${randInt(10, 999)} + ${randInt(10, 999)}`,
+  add: (randInt) => {
+    const a = randInt(10, 999);
+    const b = randInt(10, 999);
+    return { expression: `${a} + ${b}`, expected: a + b };
+  },
 
-  sub: () => {
+  sub: (randInt) => {
     const a = randInt(100, 1999);
     const b = randInt(10, a - 1);
-    return `${a} − ${b}`;
+    return { expression: `${a} − ${b}`, expected: a - b };
   },
 
-  mul: () => `${randInt(2, 30)} × ${randInt(2, 15)}`,
+  mul: (randInt) => {
+    const a = randInt(2, 30);
+    const b = randInt(2, 15);
+    return { expression: `${a} × ${b}`, expected: a * b };
+  },
 
-  div: () => {
+  div: (randInt) => {
     const divisor = randInt(2, 12);
     const quotient = randInt(2, 50);
-    return `${divisor * quotient} ÷ ${divisor}`;
+    return { expression: `${divisor * quotient} ÷ ${divisor}`, expected: quotient };
   },
 
-  percent: () => `${pick([5, 10, 15, 20, 25, 50])}% de ${randInt(4, 40) * 10}`,
+  percent: (randInt, pick) => {
+    const rate = pick([5, 10, 15, 20, 25, 50]);
+    const base = randInt(4, 40) * 10;
+    return { expression: `${rate}% de ${base}`, expected: (rate * base) / 100 };
+  },
 
-  decimal: () => `${formatHundredths(randInt(10, 990))} + ${formatHundredths(randInt(10, 990))}`,
+  decimal: (randInt) => {
+    const a = randInt(10, 990);
+    const b = randInt(10, 990);
+    return {
+      expression: `${formatHundredths(a)} + ${formatHundredths(b)}`,
+      expected: (a + b) / 100,
+    };
+  },
 
-  combined: () => `${randInt(2, 12)} × ${randInt(2, 12)} + ${randInt(1, 50)}`,
+  combined: (randInt) => {
+    const a = randInt(2, 12);
+    const b = randInt(2, 12);
+    const c = randInt(1, 50);
+    return { expression: `${a} × ${b} + ${c}`, expected: a * b + c };
+  },
 };
 
-const GENERATOR_NAMES = Object.keys(GENERATORS);
+export const EXERCISE_KINDS = Object.freeze(Object.keys(GENERATORS));
 
-export function generateExercises(count = EXERCISE_COUNT) {
+export function generateExercises(count = EXERCISE_COUNT, random = Math.random) {
+  const randInt = (min, max) => min + Math.floor(random() * (max - min + 1));
+  const pick = (list) => list[randInt(0, list.length - 1)];
+
   return Array.from({ length: count }, (_, index) => {
-    const kind = pick(GENERATOR_NAMES);
-    return `${index + 1}) ${GENERATORS[kind]()} =`;
+    const kind = pick(EXERCISE_KINDS);
+    return createExercise(index + 1, kind, GENERATORS[kind](randInt, pick));
+  });
+}
+
+export function createExercise(number, kind, { expression, expected }) {
+  return Object.freeze({
+    number,
+    kind,
+    expression,
+    label: `${number}) ${expression} =`,
+    expected: roundResult(expected),
   });
 }

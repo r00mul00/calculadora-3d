@@ -5,6 +5,16 @@ const MIN_PRESS_MS = 110;
 
 const SPRING_SPEED = 26;
 
+const NO_REPEAT_KEYS = new Set(["key_equal", "key_clear"]);
+
+export function isTypingTarget(target, key) {
+  if (!target || typeof target !== "object" || !target.tagName) return false;
+  const tag = String(target.tagName).toLowerCase();
+  if (tag === "input" || tag === "textarea" || tag === "select" || target.isContentEditable) return true;
+  const control = tag === "button" || tag === "a" || target.getAttribute?.("role") === "button";
+  return control && (key === "Enter" || key === " " || key === "Escape");
+}
+
 function createClickPlayer() {
   let context = null;
 
@@ -110,8 +120,13 @@ export function createInteraction({ canvas, camera, keys, onPress, onHover, setK
 
   function handleKeyDown(event) {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.defaultPrevented || isTypingTarget(event.target, event.key)) return;
     const keyId = KEYBOARD_MAP[event.key];
     if (!keyId) return;
+    if (event.repeat && NO_REPEAT_KEYS.has(keyId)) {
+      event.preventDefault();
+      return;
+    }
     event.preventDefault();
     trigger(keyId);
   }

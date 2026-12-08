@@ -56,8 +56,11 @@ function countDigits(text) {
   return text.replace(/[^0-9]/g, "").length;
 }
 
+
 export class Calculator {
   constructor() {
+    this.calculationCount = 0;
+    this.lastCalculation = null;
     this.reset();
   }
 
@@ -71,6 +74,7 @@ export class Calculator {
     this.lastOperator = null;
     this.lastOperand = null;
     this.error = false;
+    this.percentOperand = false;
   }
 
   get state() {
@@ -105,6 +109,7 @@ export class Calculator {
     if (this.replaceNext || !this.typing) {
       this.text = digit;
       this.replaceNext = false;
+      this.percentOperand = false;
     } else {
       const negative = this.text.startsWith("-");
       const base = negative ? this.text.slice(1) : this.text;
@@ -118,6 +123,7 @@ export class Calculator {
 
   inputDecimal() {
     if (this.replaceNext || !this.typing) {
+      this.percentOperand = false;
       this.text = "0.";
       this.replaceNext = false;
       this.typing = true;
@@ -165,6 +171,7 @@ export class Calculator {
       }
       this.operator = operator;
       this.lastOperator = null;
+      this.percentOperand = false;
       this.replaceNext = true;
       this.typing = false;
     } catch (err) {
@@ -173,24 +180,87 @@ export class Calculator {
   }
 
   equals() {
-    try {
-      if (this.operator !== null) {
-        const operand = this.replaceNext ? this.accumulator : this.value;
-        const result = this.compute(this.accumulator, this.operator, operand);
-        this.lastOperator = this.operator;
-        this.lastOperand = operand;
-        this.accumulator = null;
-        this.operator = null;
-        this.showValue(result);
-      } else if (this.lastOperator !== null) {
-        const result = this.compute(this.value, this.lastOperator, this.lastOperand);
-        this.showValue(result);
-      }
+    let a;
+    let operator;
+    let b;
+    let repeat = false;
+    if (this.operator !== null) {
+      a = this.accumulator;
+      operator = this.operator;
+      b = this.replaceNext ? this.accumulator : this.value;
+    } else if (this.lastOperator !== null) {
+      a = this.value;
+      operator = this.lastOperator;
+      b = this.lastOperand;
+      repeat = true;
+    } else {
       this.replaceNext = true;
       this.typing = false;
+      return;
+    }
+
+    const percent = this.percentOperand && !repeat;
+    try {
+      const result = this.compute(a, operator, b);
+      if (!repeat) {
+        this.lastOperator = operator;
+        this.lastOperand = b;
+        this.accumulator = null;
+        this.operator = null;
+      }
+      this.showValue(result);
+      this.replaceNext = true;
+      this.typing = false;
+      this.percentOperand = false;
+      this.recordCalculation({ a, operator, b, result, repeat, percent });
     } catch (err) {
       this.fail();
+      this.recordCalculation({ a, operator, b, result: null, repeat, percent });
     }
+  }
+
+  recordCalculation({ a, operator, b, result, repeat, percent }) {
+    this.calculationCount += 1;
+    this.lastCalculation = Object.freeze({
+      seq: this.calculationCount,
+      a,
+      operator,
+      b,
+      result,
+      text: result === null ? ERROR_TEXT : formatNumber(result),
+      error: result === null,
+      repeat,
+      percent,
+    });
+  }
+
+  loadValue(value) {
+    if (typeof value !== "number" || !Number.isFinite(value)) return false;
+    let normalized;
+    try {
+      normalized = roundResult(value);
+    } catch {
+      return false;
+    }
+    if (this.error) this.reset();
+    this.showValue(normalized);
+    this.typing = false;
+    this.replaceNext = false;
+    this.lastOperator = null;
+    this.percentOperand = false;
+    return true;
+  }
+
+  loadExpression(a, operator, b) {
+    if (!["+", "-", "*", "/"].includes(operator)) return false;
+    if (![a, b].every((n) => typeof n === "number" && Number.isFinite(n))) return false;
+    this.reset();
+    this.accumulator = a;
+    this.operator = operator;
+    this.showValue(b);
+    this.typing = false;
+    this.replaceNext = false;
+    return true;
   }
 
   percent() {
@@ -206,6 +276,7 @@ export class Calculator {
       this.showValue(result);
       this.typing = true;
       this.replaceNext = false;
+      this.percentOperand = true;
       this.syncValue();
     } catch (err) {
       this.fail();

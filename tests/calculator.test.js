@@ -142,3 +142,93 @@ test("teclas desconhecidas são ignoradas", () => {
   assert.equal(calc.press("key_inexistente"), false);
   assert.equal(calc.state.text, "0");
 });
+
+const press = (calc, keys) => keys.forEach((k) => calc.press(k));
+
+test("= registra o cálculo concluído", () => {
+  const calc = new Calculator();
+  press(calc, [...digits("12"), "key_add", ...digits("30"), "key_equal"]);
+  assert.equal(calc.calculationCount, 1);
+  const c = calc.lastCalculation;
+  assert.deepEqual(
+    { a: c.a, operator: c.operator, b: c.b, result: c.result, text: c.text, repeat: c.repeat, error: c.error },
+    { a: 12, operator: "+", b: 30, result: 42, text: "42", repeat: false, error: false },
+  );
+});
+
+test("repetir o = gera um novo registro marcado como repetição", () => {
+  const calc = new Calculator();
+  press(calc, [...digits("2"), "key_add", ...digits("3"), "key_equal", "key_equal"]);
+  assert.equal(calc.calculationCount, 2);
+  assert.equal(calc.lastCalculation.repeat, true);
+  assert.equal(calc.lastCalculation.a, 5);
+  assert.equal(calc.lastCalculation.text, "8");
+});
+
+test("= sem operação não gera registro; operadores encadeados só registram no =", () => {
+  const calc = new Calculator();
+  press(calc, [...digits("7"), "key_equal"]);
+  assert.equal(calc.calculationCount, 0);
+  press(calc, ["key_add", ...digits("3"), "key_mul", ...digits("2")]);
+  assert.equal(calc.calculationCount, 0);
+  calc.press("key_equal");
+  assert.equal(calc.calculationCount, 1);
+  assert.equal(calc.lastCalculation.text, "20");
+});
+
+test("divisão por zero registra um cálculo com erro", () => {
+  const calc = new Calculator();
+  press(calc, [...digits("8"), "key_div", ...digits("0"), "key_equal"]);
+  assert.equal(calc.lastCalculation.error, true);
+  assert.equal(calc.lastCalculation.text, ERROR_TEXT);
+  assert.equal(calc.lastCalculation.result, null);
+});
+
+test("operando vindo do % é identificado como porcentagem", () => {
+  const calc = new Calculator();
+  press(calc, [...digits("200"), "key_mul", ...digits("15"), "key_percent", "key_equal"]);
+  assert.equal(calc.state.text, "30");
+  assert.equal(calc.lastCalculation.percent, true);
+  press(calc, [...digits("2"), "key_add", ...digits("2"), "key_equal"]);
+  assert.equal(calc.lastCalculation.percent, false);
+});
+
+test("loadValue coloca um resultado do histórico no visor e o usa como operando", () => {
+  const calc = new Calculator();
+  assert.equal(calc.loadValue(168), true);
+  assert.equal(calc.state.text, "168");
+  press(calc, ["key_add", ...digits("621"), "key_equal"]);
+  assert.equal(calc.state.text, "789");
+
+  const pending = new Calculator();
+  press(pending, [...digits("10"), "key_mul"]);
+  pending.loadValue(4);
+  pending.press("key_equal");
+  assert.equal(pending.state.text, "40", "mantém a operação pendente");
+
+  const typing = new Calculator();
+  typing.loadValue(5);
+  press(typing, digits("9"));
+  assert.equal(typing.state.text, "9", "digitar substitui o valor carregado");
+});
+
+test("loadValue sai do estado de erro e recusa valores inválidos", () => {
+  const calc = new Calculator();
+  press(calc, [...digits("1"), "key_div", ...digits("0"), "key_equal"]);
+  assert.equal(calc.state.error, true);
+  assert.equal(calc.loadValue(3), true);
+  assert.equal(calc.state.text, "3");
+  assert.equal(calc.loadValue(Number.NaN), false);
+  assert.equal(calc.loadValue("3"), false);
+  assert.equal(calc.loadValue(1e120), false);
+});
+
+test("loadExpression prepara a conta e o = a conclui", () => {
+  const calc = new Calculator();
+  assert.equal(calc.loadExpression(12, "*", 4), true);
+  assert.equal(calc.state.text, "4");
+  assert.equal(calc.state.operator, "*");
+  calc.press("key_equal");
+  assert.equal(calc.state.text, "48");
+  assert.equal(calc.loadExpression(1, "^", 2), false);
+});

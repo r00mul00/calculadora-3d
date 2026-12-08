@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="description" content="Calculadora virtual 3D interativa, posicionada sobre uma mesa escolar.">
+  <meta name="theme-color" content="#161b24">
   <title>Calculadora 3D · Mesa escolar</title>
   <link rel="stylesheet" href="src/styles.css">
   <script type="importmap">
@@ -17,10 +18,74 @@
 </head>
 <body>
   <main id="stage" aria-label="Calculadora 3D sobre uma mesa escolar">
+    <div id="backdrop" aria-hidden="true"></div>
     <img id="background" src="assets/background.png" alt="" draggable="false">
     <canvas id="scene" aria-label="Calculadora 3D interativa. Clique nas teclas ou use o teclado."></canvas>
     <div id="loading" role="status">Carregando calculadora…</div>
+
+    <div id="hud" class="hud" hidden>
+      <section class="hud-card exercise-card" data-obstacle aria-label="Exercício atual e placar">
+        <div class="exercise-now">
+          <span class="exercise-label" id="exercise-label">Exercício 1 de 11</span>
+          <strong class="exercise-text" id="exercise-text" aria-live="polite"></strong>
+          <span class="exercise-note" id="exercise-note"></span>
+        </div>
+        <div class="score" role="group" aria-label="Placar">
+          <span class="score-chip score-chip--ok" title="Acertos"><span aria-hidden="true">✓</span> <b id="score-correct">0</b></span>
+          <span class="score-chip score-chip--bad" title="Erros"><span aria-hidden="true">✕</span> <b id="score-incorrect">0</b></span>
+          <span class="score-progress" title="Exercícios concluídos"><b id="score-progress">0/11</b></span>
+          <button id="new-sheet" class="new-sheet-button" type="button" title="Sortear novos exercícios">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v4h-4"/></svg>
+            <span class="new-sheet-label">Nova folha</span>
+          </button>
+        </div>
+      </section>
+
+      <button id="history-toggle" class="hud-button history-toggle" type="button" data-obstacle
+              aria-expanded="false" aria-controls="history-panel">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4M12 8v4l3 2"/></svg>
+        <span class="hud-button-label">Histórico</span>
+        <span class="badge" id="history-count" hidden>0</span>
+      </button>
+
+      <nav class="view-switch" data-obstacle aria-label="Vista da mesa">
+        <button type="button" data-view="overview" aria-pressed="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18v10H3zM12 7v10"/></svg>
+          <span>Mesa</span>
+        </button>
+        <button type="button" data-view="calculator" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v18H7zM9.5 6h5v3h-5zM9.5 12h1M13.5 12h1M9.5 15h1M13.5 15h1M9.5 18h1M13.5 18h1"/></svg>
+          <span>Calculadora</span>
+        </button>
+        <button type="button" data-view="notebook" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h12v18H5zM8 8h6M8 12h6M8 16h4"/></svg>
+          <span>Caderno</span>
+        </button>
+      </nav>
+
+      <div id="feedback" class="feedback" role="status" aria-live="polite" aria-atomic="true"></div>
+    </div>
   </main>
+
+  <aside id="history-panel" class="history-panel" aria-labelledby="history-title" aria-hidden="true" inert>
+    <header class="history-header">
+      <span class="history-grip" aria-hidden="true"></span>
+      <h2 id="history-title">Histórico</h2>
+      <button id="history-close" class="icon-button" type="button" aria-label="Fechar histórico">✕</button>
+    </header>
+    <div class="history-toolbar">
+      <label class="history-limit">
+        <span>Guardar</span>
+        <select id="history-limit" aria-label="Quantidade máxima de registros"></select>
+      </label>
+      <button id="history-clear" class="text-button" type="button">Limpar tudo</button>
+    </div>
+    <p class="history-hint">Toque em um registro para usar o resultado. ↻ refaz a conta.</p>
+    <ol id="history-list" class="history-list" aria-label="Cálculos, do mais recente para o mais antigo"></ol>
+    <p id="history-empty" class="history-empty">Nenhum cálculo ainda. Use a calculadora e pressione <kbd>=</kbd>.</p>
+    <p id="history-status" class="history-status" aria-live="polite"></p>
+  </aside>
+
   <script type="module" src="src/main.js"></script>
 </body>
 </html>

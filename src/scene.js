@@ -2,22 +2,20 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { KEYS, KEY_COLORS } from "./keypad.js";
 import { Lcd } from "./lcd.js";
-import { EXERCISE_COUNT, PAGE_HEADINGS, generateExercises } from "./exercises.js";
+import { PAGE_HEADINGS } from "./exercises.js";
+import {
+  IMAGE_WIDTH, IMAGE_HEIGHT, VIEWS, computeFraming, lerpFraming, framingDistance, legacyFraming,
+} from "./layout.js";
+
+export { IMAGE_WIDTH, IMAGE_HEIGHT };
 
 const HANDWRITING_FONT = '"Segoe Print", "Comic Sans MS", "Bradley Hand", cursive';
-
-export const IMAGE_WIDTH = 1537;
-export const IMAGE_HEIGHT = 1023;
 
 export const PX_PER_METER = 1400;
 
 export const CALCULATOR_PLACEMENT = { x: 1105, y: 230, yaw: -0.05 };
 
-const BACKGROUND_SHIFT_DOWN_PX = 60;
-
 const CALCULATOR_HALF_HEIGHT_PX = (0.221 * PX_PER_METER) / 2;
-
-const CALCULATOR_MARGIN_PX = 15;
 
 const CAMERA_HEIGHT = 1500;
 
@@ -45,6 +43,12 @@ export const SUPPLIES_PLACEMENT = {
 };
 
 export const KEY_TRAVEL = 0.0035;
+
+const VIEW_TRANSITION_S = 0.55;
+
+const MARK_ANIMATION_MS = 520;
+
+const MARK_COLORS = { correct: "#1e8e4e", incorrect: "#c62828" };
 
 const MODEL_URL = "models/calculator.glb";
 
@@ -100,9 +104,76 @@ function createContactShadowTexture() {
   return texture;
 }
 
-function drawPage(ctx, side, exercises, answers) {
-  const width = 1024;
-  const height = 1400;
+const PAGE_WIDTH = 1024;
+const PAGE_HEIGHT = 1400;
+
+const easeOutBack = (t) => {
+  const c = 1.6;
+  return 1 + (c + 1) * (t - 1) ** 3 + c * (t - 1) ** 2;
+};
+
+function strokePartial(ctx, points, progress) {
+  const lengths = [];
+  let total = 0;
+  for (let i = 1; i < points.length; i++) {
+    const d = Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]);
+    lengths.push(d);
+    total += d;
+  }
+  let remaining = total * progress;
+  ctx.beginPath();
+  ctx.moveTo(points[0][0], points[0][1]);
+  for (let i = 1; i < points.length && remaining > 0; i++) {
+    const seg = lengths[i - 1];
+    const k = Math.min(1, remaining / seg);
+    const [x0, y0] = points[i - 1];
+    const [x1, y1] = points[i];
+    ctx.lineTo(x0 + (x1 - x0) * k, y0 + (y1 - y0) * k);
+    remaining -= seg;
+  }
+  ctx.stroke();
+}
+
+function drawMark(ctx, status, cx, cy, size, progress) {
+  const p = Math.min(1, Math.max(0, progress));
+  if (p <= 0) return;
+  const correct = status === "correct";
+  ctx.save();
+  let dx = 0;
+  let scale = 1;
+  if (correct) {
+    scale = 0.6 + 0.4 * easeOutBack(Math.min(1, p * 1.3));
+  } else {
+    dx = Math.sin(p * Math.PI * 6) * 9 * (1 - p);
+  }
+  ctx.translate(cx + dx, cy);
+  ctx.scale(scale, scale);
+
+  const color = MARK_COLORS[correct ? "correct" : "incorrect"];
+  ctx.fillStyle = correct ? "rgba(30, 142, 78, 0.12)" : "rgba(198, 40, 40, 0.10)";
+  ctx.beginPath();
+  ctx.arc(0, 0, size * 0.62 * Math.min(1, p * 2), 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = color;
+  ctx.lineWidth = size * 0.17;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  const h = size / 2;
+  if (correct) {
+    strokePartial(ctx, [[-h * 0.75, h * 0.02], [-h * 0.2, h * 0.55], [h * 0.8, -h * 0.6]], p);
+  } else {
+    const a = Math.min(1, p * 2);
+    const b = Math.max(0, p * 2 - 1);
+    strokePartial(ctx, [[-h * 0.6, -h * 0.6], [h * 0.6, h * 0.6]], a);
+    if (b > 0) strokePartial(ctx, [[h * 0.6, -h * 0.6], [-h * 0.6, h * 0.6]], b);
+  }
+  ctx.restore();
+}
+
+function drawPage(ctx, side, items, markProgress = () => 1) {
+  const width = PAGE_WIDTH;
+  const height = PAGE_HEIGHT;
   const ANSWER_INK = "#b3261e";
 
   ctx.fillStyle = "#fbfbf8";
@@ -140,35 +211,52 @@ function drawPage(ctx, side, exercises, answers) {
   }
 
   const lineStep = (bottom - top) / rows;
-  ctx.font = `40px ${HANDWRITING_FONT}`;
+  const baseFont = `40px ${HANDWRITING_FONT}`;
+  const markSize = 46;
   const boxes = [];
-  exercises.forEach((exercise, index) => {
+  items.forEach((item, index) => {
     const ruledLine = top + (2 * index + 1) * lineStep;
-    ctx.fillText(exercise, textX, ruledLine - 14);
+    const baseline = ruledLine - 14;
+    ctx.font = baseFont;
+    const labelWidth = ctx.measureText(item.label).width;
 
-    if (answers[index] !== undefined) {
-      const answerX = textX + ctx.measureText(exercise).width + 36;
-      ctx.fillStyle = ANSWER_INK;
-      ctx.fillText(answers[index], answerX, ruledLine - 14);
-      ctx.fillStyle = ink;
-      const answerWidth = ctx.measureText(answers[index]).width;
-      boxes.push({
-        index,
-        x0: answerX - 10,
-        x1: answerX + answerWidth + 10,
-        y0: ruledLine - 50,
-        y1: ruledLine + 10,
-      });
+    if (item.current) {
+      ctx.fillStyle = "rgba(255, 221, 87, 0.55)";
+      ctx.fillRect(textX - 12, ruledLine - 50, labelWidth + 24, 44);
     }
+    ctx.fillStyle = ink;
+    ctx.fillText(item.label, textX, baseline);
+
+    if (item.answer === undefined) return;
+    const answerX = textX + labelWidth + 36;
+    const hasMark = item.status === "correct" || item.status === "incorrect";
+    const room = width - 16 - answerX - (hasMark ? markSize + 28 : 0);
+    let size = 40;
+    ctx.font = `${size}px ${HANDWRITING_FONT}`;
+    while (size > 22 && ctx.measureText(item.answer).width > room) {
+      size -= 2;
+      ctx.font = `${size}px ${HANDWRITING_FONT}`;
+    }
+    ctx.fillStyle = ANSWER_INK;
+    ctx.fillText(item.answer, answerX, baseline);
+    const answerWidth = ctx.measureText(item.answer).width;
+    let x1 = answerX + answerWidth + 10;
+
+    if (hasMark) {
+      const markX = answerX + answerWidth + 22 + markSize / 2;
+      drawMark(ctx, item.status, markX, ruledLine - 28, markSize, markProgress(index));
+      x1 = markX + markSize / 2 + 8;
+    }
+    ctx.fillStyle = ink;
+    boxes.push({ index, x0: answerX - 10, x1, y0: ruledLine - 50, y1: ruledLine + 10 });
   });
   return boxes;
 }
 
-function createPageTexture(side, initialExercises = []) {
-  let exercises = initialExercises;
+function createPageTexture(side) {
   const canvas = document.createElement("canvas");
-  canvas.width = 1024;
-  canvas.height = 1400;
+  canvas.width = PAGE_WIDTH;
+  canvas.height = PAGE_HEIGHT;
   const ctx = canvas.getContext("2d");
 
   const texture = new THREE.CanvasTexture(canvas);
@@ -176,17 +264,17 @@ function createPageTexture(side, initialExercises = []) {
   texture.flipY = false;
   texture.anisotropy = 4;
 
+  let items = [];
   const page = {
     texture,
-    setExercises(list) {
-      exercises = list;
-    },
-    writeAnswers(answers) {
-      page.answerBoxes = drawPage(ctx, side, exercises, answers);
+    answerBoxes: [],
+    draw(nextItems = items, markProgress) {
+      items = nextItems;
+      page.answerBoxes = drawPage(ctx, side, items, markProgress);
       texture.needsUpdate = true;
     },
   };
-  page.writeAnswers([]);
+  page.draw([]);
   return page;
 }
 
@@ -211,7 +299,7 @@ export async function createCalculatorScene(canvas) {
   renderer.setClearColor(0x000000, 0);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
 
   const scene = new THREE.Scene();
 
@@ -271,8 +359,6 @@ export async function createCalculatorScene(canvas) {
   notebook.add(notebookGltf.scene);
   const pages = {};
   const pageMeshes = {};
-  const answers = [];
-  let exercises = generateExercises(EXERCISE_COUNT);
   notebook.traverse((obj) => {
     if (!obj.isMesh) return;
     obj.castShadow = true;
@@ -282,7 +368,7 @@ export async function createCalculatorScene(canvas) {
       obj.geometry.computeBoundingBox();
       const centerX = obj.geometry.boundingBox.getCenter(new THREE.Vector3()).x;
       const side = centerX < 0 ? "left" : "right";
-      pages[side] = createPageTexture(side, side === "left" ? exercises : []);
+      pages[side] = createPageTexture(side);
       pageMeshes[side] = obj;
       obj.material.map = pages[side].texture;
       obj.material.needsUpdate = true;
@@ -375,6 +461,113 @@ export async function createCalculatorScene(canvas) {
 
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 
+  const desk = imageToWorld(DESK_CENTER_PX.x, DESK_CENTER_PX.y);
+  const lift = NOTEBOOK_TOP_M * NOTEBOOK_PLACEMENT.scale * PX_PER_METER;
+
+  function placeObjects() {
+    notebook.position.set(desk.x, 0, desk.z);
+    liftPx = lift;
+    root.position.set(desk.x + NOTEBOOK_CALCULATOR_OFFSET_X, lift, desk.z);
+    contact.position.set(desk.x + NOTEBOOK_CALCULATOR_OFFSET_X, lift + 0.2, desk.z);
+    for (const name of Object.keys(suppliesGroups)) applySupplyPlacement(name);
+  }
+  placeObjects();
+
+  function measureBoxes() {
+    scene.updateMatrixWorld(true);
+    const toImage = (box3) => ({
+      x0: box3.min.x + IMAGE_WIDTH / 2,
+      x1: box3.max.x + IMAGE_WIDTH / 2,
+      y0: box3.min.z + IMAGE_HEIGHT / 2,
+      y1: box3.max.z + IMAGE_HEIGHT / 2,
+    });
+    const calculatorBox = new THREE.Box3().setFromObject(root);
+    const pageBox = new THREE.Box3().setFromObject(pageMeshes.left || notebook);
+    const contentBox = new THREE.Box3().setFromObject(notebook).union(calculatorBox);
+    for (const { group } of Object.values(suppliesGroups)) contentBox.union(new THREE.Box3().setFromObject(group));
+    return {
+      calculator: toImage(calculatorBox),
+      notebook: toImage(pageBox),
+      content: toImage(contentBox),
+    };
+  }
+  const boxes = measureBoxes();
+
+  const background = document.getElementById("background");
+  if (background) {
+    background.style.width = `${IMAGE_WIDTH}px`;
+    background.style.height = `${IMAGE_HEIGHT}px`;
+    background.style.left = "0px";
+    background.style.top = "0px";
+    background.style.transformOrigin = "0 0";
+  }
+
+  const viewport = { width: 1, height: 1, obstacles: [] };
+  let currentView = VIEWS.OVERVIEW;
+  let framing = legacyFraming(1, 1);
+  let tween = null;
+
+  function applyFraming(next) {
+    framing = next;
+    const { width, height } = viewport;
+    const visibleH = height / next.scale;
+    camera.aspect = width / height;
+    camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(visibleH / 2 / CAMERA_HEIGHT));
+    const x = next.cx - IMAGE_WIDTH / 2;
+    const z = next.cy - IMAGE_HEIGHT / 2;
+    camera.position.set(x, CAMERA_HEIGHT, z);
+    camera.lookAt(x, 0, z);
+    camera.updateProjectionMatrix();
+
+    if (background) {
+      const tx = width / 2 - next.cx * next.scale;
+      const ty = height / 2 - next.cy * next.scale;
+      background.style.transform = `translate(${tx}px, ${ty}px) scale(${next.scale})`;
+    }
+  }
+
+  function targetFraming(view = currentView) {
+    return computeFraming({
+      width: viewport.width,
+      height: viewport.height,
+      view,
+      boxes,
+      obstacles: viewport.obstacles,
+    });
+  }
+
+  let sheetItems = [];
+  const markAnimations = new Map();
+  let markLoop = false;
+
+  function markProgress(index) {
+    const start = markAnimations.get(index);
+    if (start === undefined) return 1;
+    return Math.min(1, (performance.now() - start) / MARK_ANIMATION_MS);
+  }
+
+  function drawSheet() {
+    if (pages.left) pages.left.draw(sheetItems, markProgress);
+  }
+
+  function runMarkLoop() {
+    if (markLoop) return;
+    markLoop = true;
+    const step = () => {
+      drawSheet();
+      for (const [index, start] of markAnimations) {
+        if (performance.now() - start >= MARK_ANIMATION_MS) markAnimations.delete(index);
+      }
+      if (markAnimations.size > 0) {
+        requestAnimationFrame(step);
+      } else {
+        markLoop = false;
+        drawSheet();
+      }
+    };
+    requestAnimationFrame(step);
+  }
+
   return {
     renderer,
     scene,
@@ -410,16 +603,18 @@ export async function createCalculatorScene(canvas) {
       applySupplyPlacement(name);
     },
 
-    writeAnswer(text) {
-      if (!pages.left) return false;
-      const free = exercises.findIndex((_, i) => answers[i] === undefined);
-      if (free === -1) return false;
-      answers[free] = text;
-      pages.left.writeAnswers(answers);
-      return true;
+    renderSheet(items, { animateIndex = null } = {}) {
+      sheetItems = items;
+      if (animateIndex === null) markAnimations.clear();
+      if (animateIndex !== null && animateIndex >= 0) {
+        markAnimations.set(animateIndex, performance.now());
+        runMarkLoop();
+        return;
+      }
+      drawSheet();
     },
 
-    eraseAnswerAt(point) {
+    eraseAnswerAt(point, onErased) {
       const page = pages.left;
       const mesh = pageMeshes.left;
       if (!page || !mesh) return false;
@@ -427,8 +622,8 @@ export async function createCalculatorScene(canvas) {
       mesh.updateWorldMatrix(true, false);
       const local = mesh.worldToLocal(new THREE.Vector3(point.x, 0, point.z));
       const box = mesh.geometry.boundingBox;
-      const col = ((local.x - box.min.x) / (box.max.x - box.min.x)) * 1024;
-      const row = ((local.z - box.min.z) / (box.max.z - box.min.z)) * 1400;
+      const col = ((local.x - box.min.x) / (box.max.x - box.min.x)) * PAGE_WIDTH;
+      const row = ((local.z - box.min.z) / (box.max.z - box.min.z)) * PAGE_HEIGHT;
 
       const hit = (page.answerBoxes || []).find(
         (b) => col >= b.x0 && col <= b.x1 && row >= b.y0 && row <= b.y1,
@@ -454,65 +649,56 @@ export async function createCalculatorScene(canvas) {
         eraserScrub.x = 0;
         eraserScrub.z = 0;
         applySupplyPlacement("eraser");
-        answers[index] = undefined;
-        page.writeAnswers(answers);
         eraseBusy = false;
+        onErased?.(index);
       };
       requestAnimationFrame(step);
       return true;
     },
 
-    clearAnswers() {
-      answers.length = 0;
-      exercises = generateExercises(EXERCISE_COUNT);
-      if (pages.left) {
-        pages.left.setExercises(exercises);
-        pages.left.writeAnswers(answers);
-      }
+    get boxes() {
+      return boxes;
     },
 
-    resize(width, height) {
+    get view() {
+      return currentView;
+    },
+
+    get framing() {
+      return { ...framing };
+    },
+
+    setView(view, { animate = true } = {}) {
+      if (!Object.values(VIEWS).includes(view)) return false;
+      currentView = view;
+      const to = targetFraming(view);
+      if (!animate || framingDistance(framing, to) < 0.5) {
+        tween = null;
+        applyFraming(to);
+      } else {
+        tween = { from: { ...framing }, elapsed: 0 };
+      }
+      return true;
+    },
+
+    update(dt) {
+      if (!tween) return;
+      tween.elapsed += dt;
+      const t = Math.min(1, tween.elapsed / VIEW_TRANSITION_S);
+      const eased = 1 - (1 - t) ** 3;
+      const to = targetFraming();
+      applyFraming(t >= 1 ? to : lerpFraming(tween.from, to, eased));
+      if (t >= 1) tween = null;
+    },
+
+    resize(width, height, obstacles = viewport.obstacles) {
+      if (!(width > 0 && height > 0)) return;
       renderer.setSize(width, height, false);
-
-      const s = Math.max(width / IMAGE_WIDTH, height / IMAGE_HEIGHT);
-      const visibleH = height / s;
-
-      const calcY = DESK_CENTER_PX.y;
-      const slack = Math.max(0, visibleH / 2 - (CALCULATOR_HALF_HEIGHT_PX + CALCULATOR_MARGIN_PX));
-      const shift = Math.min(BACKGROUND_SHIFT_DOWN_PX, slack);
-      const cy = THREE.MathUtils.clamp(calcY - shift, visibleH / 2, IMAGE_HEIGHT - visibleH / 2);
-
-      const targetZ = cy - IMAGE_HEIGHT / 2;
-
-      camera.aspect = width / height;
-      camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(visibleH / 2 / CAMERA_HEIGHT));
-      camera.position.set(0, CAMERA_HEIGHT, targetZ);
-      camera.lookAt(0, 0, targetZ);
-      camera.updateProjectionMatrix();
-
-      const desk = imageToWorld(DESK_CENTER_PX.x, DESK_CENTER_PX.y);
-      notebook.position.set(desk.x, 0, desk.z);
-
-      const lift = NOTEBOOK_TOP_M * NOTEBOOK_PLACEMENT.scale * PX_PER_METER;
-      liftPx = lift;
-      root.position.set(desk.x + NOTEBOOK_CALCULATOR_OFFSET_X, lift, desk.z);
-      contact.position.set(desk.x + NOTEBOOK_CALCULATOR_OFFSET_X, lift + 0.2, desk.z);
-
-      for (const { group, placement } of Object.values(suppliesGroups)) {
-        group.position.set(desk.x + placement.dx, lift, desk.z + placement.dy);
-        group.rotation.y = placement.yaw;
-      }
-      for (const name of Object.keys(suppliesGroups)) applySupplyPlacement(name);
-
-      const bg = document.getElementById("background");
-      if (bg) {
-        const w = IMAGE_WIDTH * s;
-        const h = IMAGE_HEIGHT * s;
-        bg.style.width = `${w}px`;
-        bg.style.height = `${h}px`;
-        bg.style.left = `${(width - w) / 2}px`;
-        bg.style.top = `${height / 2 - cy * s}px`;
-      }
+      viewport.width = width;
+      viewport.height = height;
+      viewport.obstacles = obstacles.map((r) => ({ ...r }));
+      placeObjects();
+      if (!tween) applyFraming(targetFraming());
     },
 
     setHovered(keyId) {
