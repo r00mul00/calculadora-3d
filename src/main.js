@@ -110,6 +110,19 @@ async function start() {
   }
 
 
+  const eraserTip = document.getElementById("eraser-tip");
+  const TIP_HALF_WIDTH = 130;
+
+  function showEraserTip(show, event) {
+    eraserTip.classList.toggle("is-visible", show);
+    eraserTip.setAttribute("aria-hidden", String(!show));
+    if (!show) return;
+    const left = Math.min(Math.max(event.clientX, TIP_HALF_WIDTH + 8), window.innerWidth - TIP_HALF_WIDTH - 8);
+    eraserTip.style.left = `${left}px`;
+    eraserTip.style.top = `${event.clientY - 18}px`;
+  }
+  canvas.addEventListener("pointerleave", () => showEraserTip(false, null));
+
   for (const name of ["pencil", "eraser"]) {
     createDraggable({
       canvas,
@@ -117,6 +130,7 @@ async function start() {
       object: scene.supplies[name],
       getPlaneHeight: () => scene.getSupplyHeight(),
       onMove: (point) => scene.moveSupply(name, point),
+      onHoverChange: name === "eraser" ? (over, event) => showEraserTip(over, event) : undefined,
       onReturnHome: () => {
         if (name === "eraser") {
           const hit = scene.eraseAnswerAt(scene.supplies.eraser.position, (index) => {
@@ -126,7 +140,10 @@ async function start() {
         }
         scene.resetSupply(name);
       },
-      onDragStart: () => scene.setSupplyLifted(name, true),
+      onDragStart: () => {
+        if (name === "eraser") showEraserTip(false, null);
+        scene.setSupplyLifted(name, true);
+      },
       onDragEnd: () => scene.setSupplyLifted(name, false),
     });
   }
@@ -164,11 +181,7 @@ async function start() {
   function setView(view, { animate = true, user = false } = {}) {
     if (user) userPickedView = true;
     scene.setView(view, { animate });
-    hud.setView(view);
   }
-
-  hud.onViewChange((view) => setView(view, { user: true }));
-
 
   const panel = createHistoryPanel({
     store: history,

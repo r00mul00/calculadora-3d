@@ -3,8 +3,9 @@ import * as THREE from "three";
 const DOUBLE_TAP_MS = 350;
 
 export function createDraggable({
-  canvas, camera, object, getPlaneHeight, onMove, onReturnHome, onDragStart, onDragEnd,
+  canvas, camera, object, getPlaneHeight, onMove, onReturnHome, onDragStart, onDragEnd, onHoverChange,
 }) {
+  let hovering = false;
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
   const plane = new THREE.Plane();
@@ -52,8 +53,13 @@ export function createDraggable({
 
   function handlePointerMove(event) {
     if (draggingPointer !== event.pointerId) {
-      if (event.pointerType !== "touch" && isOverObject(event)) {
-        canvas.style.cursor = "grab";
+      if (event.pointerType !== "touch") {
+        const over = isOverObject(event);
+        if (over) canvas.style.cursor = "grab";
+        if (over !== hovering) {
+          hovering = over;
+          onHoverChange?.(over, event);
+        }
       }
       return;
     }

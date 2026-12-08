@@ -25,9 +25,10 @@ Três ideias guiam o projeto:
 - `ON/C` (ou `Esc`/`Delete`) limpa só a calculadora: visor, operação pendente e erro. Os exercícios, as respostas e o placar continuam.
 - O botão **Nova folha**, no cartão do exercício, sorteia novos exercícios e zera o placar. Se a folha atual já tem respostas e não foi concluída, ele pede um segundo toque para confirmar ("Confirmar?"), sem diálogo bloqueante.
 - Histórico de cálculos persistente, com reaproveitamento de resultados e de contas (veja [Histórico de cálculos](#histórico-de-cálculos)).
-- Layout responsivo com três vistas de câmera: Mesa, Calculadora e Caderno (veja [Responsividade](#responsividade)).
+- Layout responsivo com três vistas de câmera: Mesa, Calculadora e Caderno, escolhidas automaticamente conforme a tela (veja [Responsividade](#responsividade)).
 - Lápis e borracha podem ser arrastados com mouse ou toque. O lápis sobe ao ser arrastado e pousa sobre a calculadora se for solto em cima dela.
 - Duplo clique (ou duplo toque) no lápis ou na borracha devolve o item ao lugar inicial. Duplo clique com a borracha sobre uma resposta apaga a resposta com um vai e vem de cerca de 0,7 s.
+- Ao passar o mouse sobre a borracha, uma dica lembra: "Dê um clique duplo em cima da resposta errada para apagar". A dica não aparece em telas de toque.
 - Entrada por teclado: dígitos, operadores, `Enter` (`=`), `Backspace` (`DEL`), `Escape` ou `Delete` (`ON/C`).
 
 ## Histórico de cálculos
@@ -64,13 +65,13 @@ Cada exercício sorteado já tem o valor esperado, calculado com o mesmo arredon
 - **Borracha:** apagar uma resposta com a borracha reabre o exercício. Um acerto já contado não é contado de novo se a resposta for reescrita.
 - **Folha completa:** novas contas não pontuam, e o aviso sugere o botão **Nova folha**.
 
-O cartão no canto da tela mostra o exercício atual ("Exercício 3 de 11 · 12 × 4 = ?"), a tentativa em andamento e o placar (✓ acertos, ✕ erros, concluídos/total). Os avisos não bloqueiam a interface: somem sozinhos, ignoram cliques e são anunciados a leitores de tela (`aria-live`).
+O cartão no canto da tela, exibido em 62,5% do tamanho original para não cobrir a mesa, mostra o exercício atual ("Exercício 3 de 11 · 12 × 4 = ?"), a tentativa em andamento e o placar (✓ acertos, ✕ erros, concluídos/total). Os avisos não bloqueiam a interface: somem sozinhos, ignoram cliques e são anunciados a leitores de tela (`aria-live`).
 
 ## Responsividade
 
 A cena continua sendo a mesma mesa 3D. O que muda com a tela é o enquadramento da câmera e a organização dos painéis.
 
-- **Três vistas:** *Mesa* (tudo), *Calculadora* (aproxima a calculadora) e *Caderno* (aproxima a página de exercícios, legível no celular). A troca anima a câmera em cerca de 0,5 s.
+- **Três vistas automáticas:** *Mesa* (tudo), *Calculadora* (aproxima a calculadora) e *Caderno* (aproxima a página de exercícios, legível no celular). A vista é escolhida pelo tamanho da tela e a troca anima a câmera em cerca de 0,5 s.
 - **Vista inicial automática:** a vista Mesa é usada quando as teclas ficam grandes o bastante para o tipo de ponteiro (≥ 44 px por coluna no toque, ≥ 26 px no mouse). Senão, a vista inicial é a Calculadora. Em monitores e notebooks a vista Mesa é idêntica ao enquadramento original do projeto.
 - **Sem distorção:** câmera e foto de fundo usam o mesmo enquadramento (`src/layout.js`), com uma escala única. O canvas acompanha o tamanho do palco por `ResizeObserver`.
 - **Painéis não cobrem o que importa:** os cartões e botões informam a área que ocupam, e a câmera enquadra o objeto na área livre. Quando o histórico abre, a cena se reenquadra no espaço que sobra.
@@ -148,7 +149,7 @@ src/
   main.js           ponto de entrada: liga tudo
   styles.css        layout responsivo da página
   ui/
-    hud.js          cartão do exercício, placar, vistas e avisos ✓/✕
+    hud.js          cartão do exercício, placar e avisos ✓/✕
     history-panel.js painel do histórico
 tests/              testes unitários e de integração (node:test)
 docs/               documentação e imagens

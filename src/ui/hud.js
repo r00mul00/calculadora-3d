@@ -34,14 +34,12 @@ export function createHud(doc = document) {
     incorrect: doc.getElementById("score-incorrect"),
     progress: doc.getElementById("score-progress"),
     historyCount: doc.getElementById("history-count"),
-    viewButtons: [...doc.querySelectorAll("[data-view]")],
     feedback: doc.getElementById("feedback"),
     newSheet: doc.getElementById("new-sheet"),
   };
   const newSheetLabel = el.newSheet.querySelector(".new-sheet-label");
 
   let hideTimer = 0;
-  const viewListeners = new Set();
 
   let newSheetHandler = null;
   let confirmNewSheet = () => false;
@@ -70,12 +68,6 @@ export function createHud(doc = document) {
     newSheetHandler();
   });
   disarmNewSheet();
-
-  for (const button of el.viewButtons) {
-    button.addEventListener("click", () => {
-      for (const listener of viewListeners) listener(button.dataset.view);
-    });
-  }
 
   function bump(node) {
     node.classList.remove("is-bumped");
@@ -115,48 +107,9 @@ export function createHud(doc = document) {
       el.historyCount.hidden = count === 0;
     },
 
-    setView(view) {
-  let newSheetHandler = null;
-  let confirmNewSheet = () => false;
-  let newSheetArmed = false;
-  let newSheetTimer = 0;
-
-  function disarmNewSheet() {
-    newSheetArmed = false;
-    clearTimeout(newSheetTimer);
-    newSheetLabel.textContent = "Nova folha";
-    el.newSheet.classList.remove("is-armed");
-    el.newSheet.setAttribute("aria-label", "Nova folha: sortear novos exercícios");
-  }
-
-  el.newSheet.addEventListener("click", () => {
-    if (!newSheetHandler) return;
-    if (!newSheetArmed && confirmNewSheet()) {
-      newSheetArmed = true;
-      newSheetLabel.textContent = "Confirmar?";
-      el.newSheet.classList.add("is-armed");
-      el.newSheet.setAttribute("aria-label", "Confirmar: descartar as respostas e sortear novos exercícios");
-      newSheetTimer = setTimeout(disarmNewSheet, NEW_SHEET_CONFIRM_MS);
-      return;
-    }
-    disarmNewSheet();
-    newSheetHandler();
-  });
-  disarmNewSheet();
-
-  for (const button of el.viewButtons) {
-        button.setAttribute("aria-pressed", String(button.dataset.view === view));
-      }
-    },
-
     onNewSheet(handler, needsConfirm = () => false) {
       newSheetHandler = handler;
       confirmNewSheet = needsConfirm;
-    },
-
-    onViewChange(listener) {
-      viewListeners.add(listener);
-      return () => viewListeners.delete(listener);
     },
 
     showFeedback(kind, title, detail = "") {
